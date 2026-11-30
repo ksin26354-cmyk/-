@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="ko">
+
+<head>
+    <meta charset="UTF-8">
+    <title>장애물 피하기 게임</title>
+    <style>
+        body {
+            text-align: center;
+            font-family: Arial;
+        }
+
+        canvas {
+            border: 2px solid black;
+            background: #f9f9f9;
+        }
+    </style>
+</head>
+
+<body>
+    <h1>장애물 피하기 게임</h1>
+
+    <p>점수: <span id="score">0</span> | 체력: <span id="hp">100</span></p>
+    <p>조작: 방향키 ↑ ↓ ← →</p>
+
+    <button onclick="startGame('easy')">쉬움</button>
+    <button onclick="startGame('normal')">보통</button>
+    <button onclick="startGame('hard')">어려움</button>
+
+    <br><br>
+
+    <canvas id="gameCanvas" width="1400" height="680"></canvas>
+
+<script>
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+
+    const scoreText = document.getElementById("score");
+    const hpText = document.getElementById("hp");
+
+    let score = 0;
+    let hp = 100;
+    let gameOver = false;
+
+    let rockInterval = 600;
+    let speedMultiplier = 1;
+    let rockTimer;
+
+    let redBallInterval = 7;
+    let rockCount = 0;
+    let animationId;
+
+    const player = {
+        x: 700,
+        y: 600,
+        width: 40,
+        height: 40,
+        speed: 7
+    };
+
+    function drawPlayer() {
+        ctx.fillStyle = "royalblue";
+        ctx.fillRect(player.x, player.y, player.width, player.height);
+    }
+
+    const keys = {};
+
+    document.addEventListener("keydown", function(event) {
+        keys[event.key] = true;
+    });
+
+    document.addEventListener("keyup", function(event) {
+        keys[event.key] = false;
+    });
+
+    function movePlayer() {
+        if (keys["ArrowLeft"]) {
+            player.x -= player.speed;
+        }
+
+        if (keys["ArrowRight"]) {
+            player.x += player.speed;
+        }
+
+        if (keys["ArrowUp"]) {
+            player.y -= player.speed;
+        }
+
+        if (keys["ArrowDown"]) {
+            player.y += player.speed;
+        }
+
+        if (player.x < 0) player.x = 0;
+        if (player.x + player.width > canvas.width) player.x = canvas.width - player.width;
+        if (player.y < 0) player.y = 0;
+        if (player.y + player.height > canvas.height) player.y = canvas.height - player.height;
+    }
+
+    const rocks = [];
+
+    const redBalls = [];
+
+    function createRock() {
+        const multiplier = Math.random() * 2.5 + 0.5;
+        const size = 30 * multiplier;
+
+        const rock = {
+            x: Math.random() * (canvas.width - size),
+            y: -size,
+            width: size,
+            height: size,
+            speed: (Math.random() * 3 + 2) * speedMultiplier,
+            damage: Math.floor(multiplier * 10)
+        };
+
+        rocks.push(rock);
+
+        rockCount++;
+
+        if (rockCount >= redBallInterval) {
+            createRedBall();
+            rockCount = 0;
+        }
+    }
+
+    function createRedBall() {
+        const multiplier = Math.random() * 6 + 2;
+        const size = 30 * multiplier;
+
+        const redBall = {
+            x: Math.random() * (canvas.width - size),
+            y: -size,
+            width: size,
+            height: size,
+            speed: (Math.random() * 3 + 2) * speedMultiplier,
+            damage: 50
+        };
+
+        redBalls.push(redBall);
+    }
+
+    function drawRocks() {
+        ctx.fillStyle = "gray";
+
+        for (let i = 0; i < rocks.length; i++) {
+            ctx.beginPath();
+            ctx.arc(rocks[i].x + rocks[i].width / 2,
+                rocks[i].y + rocks[i].height / 2,
+                rocks[i].width / 2, 0, Math.PI * 2);
+            ctx.fill();
+        }
+    }
+
+    function drawRedBalls() {
+        ctx.fillStyle = "red";
+
+        for (let i = 0; i < redBalls.length; i++) {
+            ctx.beginPath();
+            ctx.arc(
+                redBalls[i].x + redBalls[i].width / 2,
+                redBalls[i].y + redBalls[i].height / 2,
+                redBalls[i].width / 2,
+                0,
+                Math.PI * 2
+            );
+            ctx.fill();
+        }
+    }
+
+    function moveRocks() {
+        for (let rock of rocks) {
+            rock.y += rock.speed;
+        }
+
+        for (let i = rocks.length - 1; i >= 0; i--) {
+            if (rocks[i].y > canvas.height) {
+                rocks.splice(i, 1);
+                score++;
+                scoreText.textContent = score;
+            }
+        }
+    }
+
+    function moveRedBalls() {
+        for (let redBall of redBalls) {
+            redBall.y += redBall.speed;
+        }
+
+        for (let i = redBalls.length - 1; i >= 0; i--) {
+            if (redBalls[i].y > canvas.height) {
+                redBalls.splice(i, 1);
+            }
+        }
+    }
+
+    function checkCollision() {
+        for (let i = rocks.length - 1; i >= 0; i--) {
+            const rock = rocks[i];
+
+            if (player.x < rock.x + rock.width &&
+                player.x + player.width > rock.x &&
+                player.y < rock.y + rock.height &&
+                player.y + player.height > rock.y) {
+
+                hp -= rock.damage;
+
+                if (hp < 0) {
+                    hp = 0;
+                }
+
+                rockCount = 0;
+
+                hpText.textContent = hp;
+                rocks.splice(i, 1);
+
+                if (hp <= 0) {
+                    endGame();
+                    return;
+                }
+            }
+        }
+
+        for (let i = redBalls.length - 1; i >= 0; i--) {
+            const redBall = redBalls[i];
+
+            if (player.x < redBall.x + redBall.width &&
+                player.x + player.width > redBall.x &&
+                player.y < redBall.y + redBall.height &&
+                player.y + player.height > redBall.y) {
+
+                hp -= 50;
+
+                if (hp < 0) {
+                    hp = 0;
+                }
+
+                rockCount = 0;
+
+                hpText.textContent = hp;
+                redBalls.splice(i, 1);
+
+                if (hp <= 0) {
+                    endGame();
+                    return;
+                }
+            }
+        }
+    }
+
+    function drawHpBar() {
+        ctx.fillStyle = "lightgray";
+        ctx.fillRect(20, 20, 200, 20);
+
+        ctx.fillStyle = "limegreen";
+        ctx.fillRect(20, 20, hp * 2, 20);
+
+        ctx.strokeStyle = "black";
+        ctx.strokeRect(20, 20, 200, 20);
+    }
+
+    function endGame() {
+        gameOver = true;
+
+        clearInterval(rockTimer);
+
+        ctx.fillStyle = "rgba(0, 0, 0, 0.7)";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        ctx.font = "32px Arial";
+        ctx.fillStyle = "white";
+        ctx.textAlign = "center";
+
+        ctx.fillText("게임 오버!", canvas.width / 2, canvas.height / 2 - 20);
+        ctx.fillText("최종 점수: " + score, canvas.width / 2, canvas.height / 2 + 30);
+    }
+
+    function startGame(level) {
+
+        if (level === "easy") {
+            rockInterval = 800;
+            speedMultiplier = 1;
+            redBallInterval = 10;
+        }
+
+        else if (level === "normal") {
+            rockInterval = 500;
+            speedMultiplier = 1.3;
+            redBallInterval = 7;
+        }
+
+        else if (level === "hard") {
+            rockInterval = 250;
+            speedMultiplier = 1.7;
+            redBallInterval = 4;
+        }
+
+        cancelAnimationFrame(animationId);
+        clearInterval(rockTimer);
+
+        score = 0;
+        hp = 100;
+        gameOver = false;
+
+        rocks.length = 0;
+        redBalls.length = 0;
+
+        rockCount = 0;
+
+        player.x = 700;
+        player.y = 600;
+
+        scoreText.textContent = score;
+        hpText.textContent = hp;
+
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        rockTimer = setInterval(createRock, rockInterval);
+
+    }
+
+    function gameLoop() {
+        if (gameOver) return;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        movePlayer();
+        moveRocks();
+        moveRedBalls();
+        checkCollision();
+        if (gameOver) return;
+        drawHpBar();
+        drawPlayer();
+        drawRocks();
+        drawRedBalls();
+        requestAnimationFrame(gameLoop);
+    }
+    gameLoop();
+    </script>
+</body>
+
+</html>
